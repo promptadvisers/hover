@@ -2,6 +2,11 @@
 
 All notable changes to Hover are documented here.
 
+## [Unreleased]
+
+### Stopping Codex
+- Stop, double-Escape and the five-minute limit now end a Codex thread together with everything its npm launcher started. On Windows only the `codex.cmd` shell was closed, so Codex kept working and using your plan. A stuck Codex account check is cleared the same way.
+
 ## [0.9.14] - 2026-12-25
 
 ### Browser tabs, side-by-side apps and multi-display targeting
