@@ -2,6 +2,13 @@
 
 All notable changes to Hover are documented here.
 
+## [Unreleased]
+
+### Appearance
+- Appearance now offers accent presets and a custom color. Each is checked for readable contrast in light and dark mode, and lightened or darkened when needed. The default is unchanged and approval windows keep their built-in colors.
+- The target highlight can be corners, an outline or a tint, in standard or large size. The collapsed cursor has three sizes.
+- Settings saved by this version include the new fields, which earlier versions of Hover do not read.
+
 ## [0.9.14] - 2026-12-25
 
 ### Browser tabs, side-by-side apps and multi-display targeting
@@ -26,7 +33,6 @@ All notable changes to Hover are documented here.
 - Added non-blocking macOS Keychain startup (`Waiting for keychain`) that gates all provider, voice, research, Studio, and Decision 2 calls until keys resolve and guards against clobbering user edits via `keys_rev`.
 - Auto-expanded the compact widget pill on error, blocked, or unverified outcomes with direct `Open Activity` and `Check Hover` buttons; improved floating bar reveal (`[NSApp activate]`, `makeKeyAndOrderFront`, cursor-display anchoring, `visibleFrame` clamping, `Reset bar position` tray item, and shortcut-conflict notice).
 - Improved stale macOS TCC recovery in Check Hover (showing repair steps, `Quit Hover`, and copyable `tccutil` reset commands), clarified provider 401/Ollama/OpenAI errors, added a 1-click explicit voice enable suggestion when a voice key exists in `Text only` (never auto-switching), added redacted local-only heard-vs-routed voice receipts, raised Gemini VAD silence duration to 650 ms, and refreshed `README.md`, `START-HERE.md`, and `docs/VERIFICATION.md`.
-
 ## [0.9.13] - 2026-12-24
 
 ### Local models and app launches
