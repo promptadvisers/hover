@@ -32,7 +32,7 @@ class Person:
 
     def __init__(self, desk, out):
         self.desk, self.out, self.log, self.frames = desk, out, [], 0
-        self.prompts, self.extra = [], []
+        self.prompts, self.extra, self.parts = [], [], []
 
     def note(self, text):
         self.log.append(f"{time.strftime('%H:%M:%S')} {text}")
@@ -114,6 +114,7 @@ class Person:
         self.desk.write(request)
         time.sleep(0.4)
         self.look("asked")
+        self.parts = self.desk.editor_parts()
         self.desk.enter()
         self.note(f"asked “{request}”")
 
@@ -130,11 +131,21 @@ class Person:
             return False
         self.look("card")
         time.sleep(0.8)
+        self.changed("between asking and the card")
         pressed = self.press(name)
         # Clicking the card must not itself count as interference.
         until(lambda: self.find("Resume", role=("AXButton", "Button")), 2)
         self.resume()
+        self.changed("after answering the card")
         return pressed
+
+    def changed(self, when):
+        """Log what differs in the document window since we last looked."""
+        now = self.desk.editor_parts()
+        gone, new = [x for x in self.parts if x not in now], [x for x in now if x not in self.parts]
+        self.note(f"document window {when}: " + ("no change" if not gone and not new else
+                  f"\n    was {gone[:12]}\n    now {new[:12]}"))
+        self.parts = now
 
 
 def first_command(p, d):

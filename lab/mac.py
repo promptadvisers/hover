@@ -228,6 +228,16 @@ class Mac:
     def editor_text(self):
         return next((attr(el, "AXValue") or "" for el in self._editor("AXTextArea")), None)
 
+    def editor_parts(self):
+        """Everything the document window exposes, to see what changed and when."""
+        out = []
+        for p in pids(EDITOR)[:1]:
+            for window in attr(AXUIElementCreateApplication(p), "AXWindows") or []:
+                for el in walk(window):
+                    out.append((attr(el, "AXRole"), attr(el, "AXSubrole"), attr(el, "AXTitle"),
+                                attr(el, "AXDescription"), attr(el, "AXEnabled"), rect(el)))
+        return [str(x) for x in out]
+
     def editor_scroll(self):
         return next((float(attr(el, "AXValue") or 0) for el in self._editor("AXScrollBar")
                      if attr(el, "AXOrientation") == "AXVerticalOrientation"), None)

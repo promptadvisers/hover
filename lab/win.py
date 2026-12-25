@@ -71,6 +71,10 @@ class Win:
            r"New-ItemProperty -Force -Name DisablePrivacyExperience -Value 1")
         for exe in ("WWAHost.exe", "UserOOBEBroker.exe", "CloudExperienceHostBroker.exe", "wsl.exe"):
             kill(exe)
+        # The Arm image keeps opening an offer to install Linux, on top of
+        # everything and eager for a key press. Point that program at nothing.
+        sh(r"New-Item -Force 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe' | "
+           r"New-ItemProperty -Force -Name Debugger -Value 'systray.exe'")
         sh("(New-Object -ComObject Shell.Application).MinimizeAll()")
         time.sleep(1.5)
 
@@ -157,7 +161,6 @@ class Win:
 
     def close_editor(self):
         kill("notepad.exe")
-        kill("wsl.exe")  # The hosted image offers to install Linux at random moments.
         sh(r"Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "
            r"$env:LOCALAPPDATA\Packages\Microsoft.WindowsNotepad_8wekyb3d8bbwe\LocalState\TabState")
 
@@ -196,6 +199,16 @@ class Win:
             return pattern.DocumentRange.GetText(-1).rstrip("\r\n")
         pattern = el.GetPattern(ui.PatternId.ValuePattern)
         return pattern.Value if pattern else None
+
+    def editor_parts(self):
+        """Everything the document window exposes, to see what changed and when."""
+        out = []
+        for pid in pids("notepad.exe"):
+            for window in self._windows(pid):
+                for el, _ in ui.WalkControl(window, includeTop=True, maxDepth=12):
+                    r = el.BoundingRectangle
+                    out.append(str((el.ControlTypeName, el.Name, (r.left, r.top, r.width(), r.height()))))
+        return out
 
     def editor_scroll(self):
         el = self._editor()

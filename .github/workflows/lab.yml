@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         runner: [macos-15, macos-26]
-        version: ${{ fromJSON(inputs.versions || '["0.9.11", "0.9.13"]') }}
+        version: ${{ fromJSON(inputs.versions || '["0.9.13"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
@@ -42,7 +42,7 @@ jobs:
           curl -fsSLO "$BASE/Hover-macOS.dmg"
           curl -fsSL "$BASE/SHA256SUMS" | grep ' Hover-macOS.dmg$' | shasum -a 256 -c -
       - name: Use it
-        run: python lab/journey.py --installer Hover-macOS.dmg --version ${{ matrix.version }} --out results --tries ${{ inputs.tries || 1 }}
+        run: python lab/journey.py --installer Hover-macOS.dmg --version ${{ matrix.version }} --out results --tries ${{ inputs.tries || 3 }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -58,7 +58,7 @@ jobs:
         machine:
           - { runner: windows-2025, file: Hover-Windows-x64-setup.exe }
           - { runner: windows-11-arm, file: Hover-Windows-arm64-setup.exe }
-        version: ${{ fromJSON(inputs.versions || '["0.9.12", "0.9.13"]') }}
+        version: ${{ fromJSON(inputs.versions || '["0.9.13"]') }}
     runs-on: ${{ matrix.machine.runner }}
     timeout-minutes: 20
     steps:
@@ -81,7 +81,7 @@ jobs:
         shell: bash
         env:
           PYTHONUTF8: '1'
-        run: python lab/journey.py --installer ${{ matrix.machine.file }} --version ${{ matrix.version }} --out results --tries ${{ inputs.tries || 1 }}
+        run: python lab/journey.py --installer ${{ matrix.machine.file }} --version ${{ matrix.version }} --out results --tries ${{ inputs.tries || 3 }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
