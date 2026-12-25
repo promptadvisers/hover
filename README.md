@@ -357,6 +357,8 @@ Click the model name in chat to pick a model for the current provider. You can c
 
 Hover follows your system appearance by default. To keep it light or dark, open **Console > Connections > Integrations > Appearance**, choose a theme and click **Save settings**.
 
+The same panel sets an accent color: keep the built-in blue, pick a preset or choose any color. Hover lightens or darkens a choice that would be hard to read in light or dark mode, using the same contrast checks as Omarchy themes. Approval windows keep their built-in colors. You can also draw the target highlight as corners, an outline or a tint, in two sizes, and set the size of the collapsed cursor. An Omarchy theme brings its own accent.
+
 <p align="center">
   <img src="docs/img/chat-model-dark.png" width="316" alt="Hover in dark mode with the Codex model picker open in chat.">
 </p>
