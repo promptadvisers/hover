@@ -7,7 +7,7 @@ Verdicts:
   fail     it did not
   blocked  the test could not run, so nothing is known. Never counted as a pass
 """
-import argparse, json, platform, sys, tempfile, time, traceback
+import argparse, json, os, platform, subprocess, sys, tempfile, time, traceback
 from pathlib import Path
 
 TEXT = "hello from Hover"
@@ -31,7 +31,7 @@ class Person:
     """Someone sitting in front of the machine."""
 
     def __init__(self, desk, out):
-        self.desk, self.out, self.log, self.frames = desk, out, [], 0
+        self.desk, self.out, self.log, self.frames, self.prompts = desk, out, [], 0, []
 
     def note(self, text):
         self.log.append(f"{time.strftime('%H:%M:%S')} {text}")
@@ -54,6 +54,17 @@ class Person:
             self.desk.click(hit[1])
         return bool(hit)
 
+    def allow(self, seconds=0.0):
+        """Answer a dialog from the operating system, and remember it was there."""
+        hit = until(self.desk.system_prompt, seconds) if seconds else self.desk.system_prompt()
+        if hit:
+            self.look("system-prompt")
+            self.prompts.append(hit[0])
+            self.note(f"the system asked: {hit[0]}")
+            self.desk.click(hit[1])
+            time.sleep(1)
+        return bool(hit)
+
     def hover_says(self):
         seen = []
         for role, text, _, _ in self.desk.controls():
@@ -71,7 +82,7 @@ class Person:
         self.look("first-run")
         self.press("Use Safety", wait=8)
         self.press("Share text", wait=6)
-        time.sleep(1)
+        self.allow(seconds=4)
         self.look("ready")
 
     def ask(self, request):
@@ -97,7 +108,10 @@ class Person:
     def answer_card(self, approve, seconds=20):
         """Wait for the approval card and click it once, as a person would."""
         name = "Approve once" if approve else "Cancel"
-        card = until(lambda: self.find("Approve once", role=("AXButton", "Button")), seconds)
+        def ready():
+            self.allow()
+            return self.find("Approve once", role=("AXButton", "Button"))
+        card = until(ready, seconds)
         if not card:
             self.note("no approval card appeared")
             return False
@@ -194,25 +208,36 @@ def attempt(desk, task, folder):
     except Exception as e:
         verdict, why = "blocked", f"{type(e).__name__}: {e}"
         person.note(traceback.format_exc()[-900:])
+    seconds = round(time.monotonic() - started, 1)
     said = ""
     try:
         said = person.hover_says()
-        person.note(f"document reads {desk.editor_text()!r}")
+        person.note(f"document reads {(desk.editor_text() or '')[:80]!r}")
         person.look("end")
     except Exception as e:
         person.note(f"end state unreadable: {e}")
     (folder / "log.txt").write_text("\n".join(person.log) + f"\n\nHover says: {said}\n", encoding="utf-8")
-    return {"verdict": verdict, "why": why, "hover_says": said, "seconds": round(time.monotonic() - started, 1)}
+    return {"verdict": verdict, "why": why, "hover_says": said, "seconds": seconds,
+            "system_prompts": person.prompts}
 
 
-def main():
-    a = argparse.ArgumentParser()
-    a.add_argument("--installer", required=True)
-    a.add_argument("--version", required=True)
-    a.add_argument("--out", default="results")
-    a.add_argument("--tries", type=int, default=3)
-    a.add_argument("--only", default="")
-    a = a.parse_args()
+def guarded(args, n, i, folder):
+    """Each attempt gets its own process and a hard limit, so a hang is a
+    recorded result and not a lost run."""
+    result = folder / "result.json"
+    cmd = [sys.executable, __file__, "--attempt", str(n), "--folder", str(folder)]
+    try:
+        subprocess.run(cmd, timeout=110, check=False)
+        return json.loads(result.read_text(encoding="utf-8"))
+    except subprocess.TimeoutExpired:
+        return {"verdict": "blocked", "why": "the attempt hung for 110 seconds", "hover_says": "",
+                "seconds": 110, "system_prompts": []}
+    except (OSError, ValueError):
+        return {"verdict": "blocked", "why": "the attempt crashed", "hover_says": "", "seconds": 0,
+                "system_prompts": []}
+
+
+def machine():
     if platform.system() == "Darwin":
         from mac import Mac as Desk, EDITOR
     elif platform.system() == "Windows":
@@ -221,23 +246,48 @@ def main():
         sys.exit("This journey covers macOS and Windows.")
     desk = Desk()
     desk.editor_name = EDITOR
+    return desk
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("--installer")
+    a.add_argument("--version", default="")
+    a.add_argument("--out", default="results")
+    a.add_argument("--tries", type=int, default=3)
+    a.add_argument("--only", default="", help="task ids, separated by commas")
+    a.add_argument("--attempt", type=int, help=argparse.SUPPRESS)
+    a.add_argument("--folder", type=Path, help=argparse.SUPPRESS)
+    a = a.parse_args()
+    desk = machine()
+    if a.attempt:
+        done = attempt(desk, TASKS[a.attempt - 1][1], a.folder)
+        (a.folder / "result.json").write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
+        return
+    import brain
+    brain.serve()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     report = {"product": "Hover", "version": a.version, "system": desk.os_version(), "tasks": []}
     report["install"] = desk.install(a.installer)
     desk.grant()
     for n, (title, task) in enumerate(TASKS, 1):
-        if a.only and a.only.lower() not in title.lower():
+        if a.only and task.__name__ not in a.only.split(","):
             continue
-        runs = [attempt(desk, task, out / f"{n}-{task.__name__}" / f"try-{i}") for i in range(1, a.tries + 1)]
+        runs = [guarded(a, n, i, out / task.__name__ / f"try-{i}") for i in range(1, a.tries + 1)]
         report["tasks"].append({"title": title, "id": task.__name__, "tries": runs})
         print(f"{title}: {' '.join(r['verdict'] for r in runs)}", flush=True)
         for r in runs:
             if r["verdict"] != "pass":
                 print(f"    {r['why'] or 'did not happen'} · Hover says: {r['hover_says'][:260]}", flush=True)
+        for asked in sorted({p for r in runs for p in r["system_prompts"]}):
+            print(f"    the system asked: {asked}", flush=True)
     desk.stop()
+    (out / "model.log").write_text("\n".join(brain.LOG), encoding="utf-8")
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 if __name__ == "__main__":
     main()
+    sys.stdout.flush()
+    os._exit(0)  # Accessibility connections can keep a finished process alive.

@@ -8,7 +8,8 @@ from pathlib import Path
 
 import Quartz as Q
 from ApplicationServices import (AXIsProcessTrusted, AXUIElementCopyAttributeValue,
-    AXUIElementCreateApplication, AXUIElementSetAttributeValue, AXValueGetValue,
+    AXUIElementCreateApplication, AXUIElementCreateSystemWide, AXUIElementSetAttributeValue,
+    AXUIElementSetMessagingTimeout, AXValueGetValue,
     kAXValueCGPointType, kAXValueCGSizeType)
 
 APP = "/Applications/Hover.app"
@@ -27,6 +28,10 @@ def sh(*cmd, check=False, timeout=60):
 
 def pids(name):
     return [int(p) for p in sh("pgrep", "-x", name).split()]
+
+
+# One unresponsive app must not stall the whole test.
+AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)
 
 
 def attr(el, name):
@@ -128,8 +133,25 @@ class Mac:
         for w in Q.CGWindowListCopyWindowInfo(options, Q.kCGNullWindowID):
             b = w["kCGWindowBounds"]
             out.append((w.get("kCGWindowOwnerName"), w.get("kCGWindowLayer"), w.get("kCGWindowAlpha"),
-                        (b["X"], b["Y"], b["Width"], b["Height"])))
+                        (b["X"], b["Y"], b["Width"], b["Height"]), w.get("kCGWindowOwnerPID")))
         return out
+
+    def system_prompt(self):
+        """A dialog macOS itself put on screen, as (what it asks, Allow button)."""
+        skip = {"Hover", EDITOR, "Window Server", "Dock", "Control Center", "Spotlight", "Finder",
+                "SystemUIServer", "Terminal", "TextInputMenuAgent"}
+        for pid in {w[4] for w in self.on_screen() if w[0] not in skip}:
+            words, allow = [], None
+            for window in attr(AXUIElementCreateApplication(pid), "AXWindows") or []:
+                for el in walk(window):
+                    role, text = attr(el, "AXRole"), label(el)
+                    if role == "AXButton" and text in ("Allow", "OK"):
+                        allow = rect(el)
+                    elif role == "AXStaticText" and text:
+                        words.append(text)
+            if allow:
+                return " ".join(words)[:200], allow
+        return None
 
     def summon(self):
         self.key(49, Q.kCGEventFlagMaskAlternate)  # Option+Space, the shortcut in the docs
