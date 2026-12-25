@@ -7,6 +7,9 @@ on:
       versions:
         description: Released versions to test, as a JSON list
         default: '["0.9.13"]'
+      tries:
+        description: Attempts for each task
+        default: '3'
   push:
     branches: ["lab/**"]
 permissions:
@@ -23,7 +26,7 @@ jobs:
         runner: [macos-15, macos-26]
         version: ${{ fromJSON(inputs.versions || '["0.9.11", "0.9.13"]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,10 +42,63 @@ jobs:
           curl -fsSLO "$BASE/Hover-macOS.dmg"
           curl -fsSL "$BASE/SHA256SUMS" | grep ' Hover-macOS.dmg$' | shasum -a 256 -c -
       - name: Use it
-        run: python lab/journey.py --installer Hover-macOS.dmg --version ${{ matrix.version }} --out results --tries 1
+        run: python lab/journey.py --installer Hover-macOS.dmg --version ${{ matrix.version }} --out results --tries ${{ inputs.tries || 1 }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: lab-${{ matrix.runner }}-${{ matrix.version }}
           path: results
           retention-days: 14
+
+  windows:
+    name: ${{ matrix.machine.runner }} · ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        machine:
+          - { runner: windows-2025, file: Hover-Windows-x64-setup.exe }
+          - { runner: windows-11-arm, file: Hover-Windows-arm64-setup.exe }
+        version: ${{ fromJSON(inputs.versions || '["0.9.12", "0.9.13"]') }}
+    runs-on: ${{ matrix.machine.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install --disable-pip-version-check -q uiautomation==2.0.29 pillow==12.0.0
+      - name: Download the public installer and check its hash
+        shell: bash
+        env:
+          BASE: https://github.com/${{ github.repository }}/releases/download/v${{ matrix.version }}
+          FILE: ${{ matrix.machine.file }}
+        run: |
+          curl -fsSLO "$BASE/$FILE"
+          curl -fsSL "$BASE/SHA256SUMS" | tr -d '\r' | grep " $FILE$" | sha256sum -c -
+      - name: Use it
+        shell: bash
+        env:
+          PYTHONUTF8: '1'
+        run: python lab/journey.py --installer ${{ matrix.machine.file }} --version ${{ matrix.version }} --out results --tries ${{ inputs.tries || 1 }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: lab-${{ matrix.machine.runner }}-${{ matrix.version }}
+          path: results
+          retention-days: 14
+
+  results:
+    needs: [mac, windows]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: lab-*
+          path: results
+      - run: python3 lab/summary.py results | tee "$GITHUB_STEP_SUMMARY"

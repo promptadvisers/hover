@@ -4,7 +4,7 @@ It always gives the obviously right answer. If Hover still fails, the fault is
 in Hover and not in a model having a bad day. It cannot show whether real
 models cope with Hover's prompts. That needs a separate run with a real one.
 """
-import json, re, threading
+import json, re, socket, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = []
@@ -89,6 +89,16 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # The default looks up this machine's name on the local network, which
+        # makes macOS ask the user about "devices on local networks".
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.socket.bind(self.server_address)
+        self.server_address = self.socket.getsockname()
+        self.server_name, self.server_port = "localhost", self.server_address[1]
+
+
 def serve(port=11434):
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = Server(("127.0.0.1", port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()

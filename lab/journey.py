@@ -120,6 +120,12 @@ class Person:
         return self.press(name)
 
 
+def first_command(p, d):
+    """The first thing a new user asks for. On macOS this is also when the
+    system puts its screen recording reminder on top of everything."""
+    return type_new(p, d)
+
+
 def bar_over_app(p, d):
     """The bar is really drawn while another app is in front."""
     d.open_blank()
@@ -184,6 +190,7 @@ def scroll(p, d):
 
 
 TASKS = [
+    ("Very first command after installing", first_command),
     ("Bar shows over another app", bar_over_app),
     ("Opens an app", open_app),
     ("Opens an app and types", type_new),
@@ -221,7 +228,7 @@ def attempt(desk, task, folder):
             "system_prompts": person.prompts}
 
 
-def guarded(args, n, i, folder):
+def guarded(n, folder):
     """Each attempt gets its own process and a hard limit, so a hang is a
     recorded result and not a lost run."""
     result = folder / "result.json"
@@ -274,7 +281,9 @@ def main():
     for n, (title, task) in enumerate(TASKS, 1):
         if a.only and task.__name__ not in a.only.split(","):
             continue
-        runs = [guarded(a, n, i, out / task.__name__ / f"try-{i}") for i in range(1, a.tries + 1)]
+        # There is only one first time per machine.
+        tries = 1 if task is first_command else a.tries
+        runs = [guarded(n, out / task.__name__ / f"try-{i}") for i in range(1, tries + 1)]
         report["tasks"].append({"title": title, "id": task.__name__, "tries": runs})
         print(f"{title}: {' '.join(r['verdict'] for r in runs)}", flush=True)
         for r in runs:
