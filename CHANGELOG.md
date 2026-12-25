@@ -2,6 +2,12 @@
 
 All notable changes to Hover are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- On Windows, quitting Hover during a request now also ends the Codex or Claude process it had started.
+
 ## [0.9.14] - 2026-12-25
 
 ### Browser tabs, side-by-side apps and multi-display targeting
