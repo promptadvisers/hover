@@ -149,6 +149,25 @@ pub(crate) fn application(raw: &str) -> Option<&'static str> {
     }
 }
 
+/// Names the Windows launcher recognizes that the shared list above lacks.
+/// Without these, "Open Paint" had to ask a model for an app Hover can launch.
+#[cfg(not(target_os = "macos"))]
+fn windows_application(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "file explorer" | "explorer" => Some("File Explorer"),
+        "paint" => Some("Paint"),
+        "word" | "microsoft word" => Some("Microsoft Word"),
+        "excel" | "microsoft excel" => Some("Microsoft Excel"),
+        "powerpoint" | "microsoft powerpoint" => Some("Microsoft PowerPoint"),
+        "outlook" | "microsoft outlook" => Some("Microsoft Outlook"),
+        "teams" | "microsoft teams" => Some("Microsoft Teams"),
+        "onenote" => Some("OneNote"),
+        "opera" => Some("Opera"),
+        "vivaldi" => Some("Vivaldi"),
+        _ => None,
+    }
+}
+
 /// Cached index of locally installed macOS `.app` bundles so opening any installed
 /// app resolves in <1ms without an LLM round-trip.
 pub(crate) fn installed_application(raw: &str) -> Option<String> {
@@ -210,8 +229,9 @@ pub(crate) fn installed_application(raw: &str) -> Option<String> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = raw;
-        None
+        windows_application(raw)
+            .filter(|_| cfg!(windows))
+            .map(str::to_owned)
     }
 }
 
@@ -1180,5 +1200,33 @@ mod tests {
         ));
         assert!(same_app("Google Chrome", "chrome.exe"));
         assert!(!same_app("Calendar", "Not Calendar"));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_launch_tests {
+    use super::*;
+
+    #[test]
+    fn recognized_windows_apps_open_without_a_model() {
+        for (name, app) in [
+            ("File Explorer", "File Explorer"),
+            ("explorer", "File Explorer"),
+            ("Paint", "Paint"),
+            ("Word", "Microsoft Word"),
+            ("Microsoft Excel", "Microsoft Excel"),
+            ("PowerPoint", "Microsoft PowerPoint"),
+            ("Outlook", "Microsoft Outlook"),
+            ("Microsoft Teams", "Microsoft Teams"),
+            ("OneNote", "OneNote"),
+            ("Opera", "Opera"),
+            ("Vivaldi", "Vivaldi"),
+        ] {
+            let nav = parse(&format!("open {name}"));
+            assert_eq!(nav.as_ref().map(Navigation::target), Some(app), "{name}");
+            assert!(crate::platform::windows_executable(app).is_ok(), "{app}");
+        }
+        // Still only what the Windows launcher recognizes.
+        assert!(parse("open rundll32").is_none());
     }
 }

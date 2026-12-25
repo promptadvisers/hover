@@ -788,7 +788,7 @@ pub fn grid(f: &mut Frame) {
 // Only resolve known app names. Passing arbitrary stems to ShellExecute
 // would also make command-line utilities available as desktop apps.
 #[cfg(any(windows, test))]
-fn windows_executable(app: &str) -> Result<String> {
+pub(crate) fn windows_executable(app: &str) -> Result<String> {
     let lower = app.trim().to_ascii_lowercase();
     let stem = lower.strip_suffix(".exe").unwrap_or(&lower);
     let name = match stem {

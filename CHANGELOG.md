@@ -2,6 +2,11 @@
 
 All notable changes to Hover are documented here.
 
+## [Unreleased]
+
+### Opening apps on Windows
+- "Open File Explorer", "Open Paint", "Open Word" and the other apps Hover already launches on Windows now open directly. They no longer need a model to work out the request. Hover still only launches recognized applications.
+
 ## [0.9.14] - 2026-12-25
 
 ### Browser tabs, side-by-side apps and multi-display targeting
