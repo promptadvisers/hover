@@ -2,6 +2,12 @@
 
 All notable changes to Hover are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- On Windows, PowerShell 7, Git Bash, WSL, Registry Editor, Settings, and Windows Security now count as sensitive applications, so Safety mode asks before acting in them.
+
 ## [0.9.14] - 2026-12-25
 
 ### Browser tabs, side-by-side apps and multi-display targeting
