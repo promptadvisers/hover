@@ -359,6 +359,11 @@ pub struct Prefs {
     pub timezone: String,
     pub budget: f64,
     pub theme: crate::theme::Theme,
+    /// `#rrggbb`, or empty for the built-in blue.
+    pub accent: String,
+    pub highlight: crate::theme::Highlight,
+    pub highlight_size: crate::theme::HighlightSize,
+    pub cursor_size: crate::theme::CursorSize,
 }
 impl Default for Prefs {
     fn default() -> Self {
@@ -405,6 +410,10 @@ impl Default for Prefs {
             timezone: "local".into(),
             budget: 1.0,
             theme: crate::theme::Theme::System,
+            accent: String::new(),
+            highlight: Default::default(),
+            highlight_size: Default::default(),
+            cursor_size: Default::default(),
         }
     }
 }
@@ -522,11 +531,20 @@ impl Prefs {
             "Invalid local profile"
         );
         ensure!(
+            self.accent.is_empty() || valid_accent(&self.accent),
+            "Choose an accent colour such as #8e4ec6"
+        );
+        ensure!(
             serde_json::to_vec(self)?.len() <= 8192,
             "Settings too large"
         );
         Ok(())
     }
+}
+fn valid_accent(value: &str) -> bool {
+    value.strip_prefix('#').is_some_and(|hex| {
+        hex.len() == 6 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
 }
 pub const SERVICES: [&str; 7] = [
     "google",
@@ -1376,6 +1394,35 @@ mod tests {
         assert_eq!(keys.tested_local_key(&p), Some("fixture-local"));
         p.local_url = "http://127.0.0.1:8318/v1".into();
         assert!(keys.tested_local_key(&p).is_none());
+    }
+    #[test]
+    fn appearance_choices_are_validated_and_optional() {
+        let old: Prefs = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        assert!(old.accent.is_empty());
+        assert_eq!(old.highlight, crate::theme::Highlight::Corners);
+        assert_eq!(old.highlight_size, crate::theme::HighlightSize::Standard);
+        assert_eq!(old.cursor_size, crate::theme::CursorSize::Standard);
+        for accent in ["", "#8e4ec6", "#000000"] {
+            let p = Prefs {
+                accent: accent.into(),
+                ..Default::default()
+            };
+            p.validate().unwrap();
+        }
+        for accent in ["red", "#abc", "#8E4EC6", "#8e4ec6;}", "url(x)", "#8e4ec600"] {
+            let p = Prefs {
+                accent: accent.into(),
+                ..Default::default()
+            };
+            assert!(p.validate().is_err(), "{accent}");
+        }
+        for bad in [
+            r#"{"highlight":"none"}"#,
+            r#"{"highlight_size":"0"}"#,
+            r#"{"cursor_size":"hidden"}"#,
+        ] {
+            assert!(serde_json::from_str::<Prefs>(bad).is_err(), "{bad}");
+        }
     }
     #[test]
     fn old_preferences_gain_explicit_defaults_without_changing_selected_service() {
