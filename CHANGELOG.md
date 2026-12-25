@@ -7,7 +7,7 @@ All notable changes to Hover are documented here.
 ### Appearance
 - Appearance now offers accent presets and a custom color. Each is checked for readable contrast in light and dark mode, and lightened or darkened when needed. The default is unchanged and approval windows keep their built-in colors.
 - The target highlight can be corners, an outline or a tint, in standard or large size. The collapsed cursor has three sizes.
-- Settings saved by this version include the new fields, which earlier versions of Hover do not read.
+- Unchanged choices are not written to the settings file, so earlier versions can still read it. An earlier version given a changed choice starts in recovery mode.
 
 ## [0.9.14] - 2026-12-25
 

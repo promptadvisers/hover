@@ -358,12 +358,13 @@ pub struct Prefs {
     pub display_name: String,
     pub timezone: String,
     pub budget: f64,
-    pub theme: crate::theme::Theme,
     /// `#rrggbb`, or empty for the built-in blue.
     pub accent: String,
     pub highlight: crate::theme::Highlight,
     pub highlight_size: crate::theme::HighlightSize,
     pub cursor_size: crate::theme::CursorSize,
+    // Stays last, so dropping a default line above never leaves a stray comma.
+    pub theme: crate::theme::Theme,
 }
 impl Default for Prefs {
     fn default() -> Self {
@@ -1016,6 +1017,24 @@ impl Keys {
         Self::for_prefs(true, p)
     }
 }
+/// The saved form of preferences. Appearance choices added after 0.9.13 are
+/// left out while they are at their defaults, because earlier versions reject
+/// unknown fields and start in recovery. Windows still receive every field.
+fn saved_form(p: &Prefs) -> Result<String> {
+    const DEFAULTS: [&str; 4] = [
+        r#"  "accent": "","#,
+        r#"  "highlight": "corners","#,
+        r#"  "highlight_size": "standard","#,
+        r#"  "cursor_size": "standard","#,
+    ];
+    // Strings escape newlines, so each of these can only match a whole field.
+    Ok(serde_json::to_string_pretty(p)?
+        .split('\n')
+        .filter(|line| !DEFAULTS.contains(line))
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
 fn parse_saved(data: &[u8]) -> Option<Prefs> {
     serde_json::from_slice::<Prefs>(data)
         .ok()
@@ -1047,7 +1066,7 @@ fn saved_prefs(dir: &Path) -> Option<Prefs> {
 pub fn save_prefs(dir: &Path, p: &Prefs, keys: &Keys) -> Result<()> {
     p.validate()?;
     private_dir(dir)?;
-    let data = serde_json::to_string_pretty(p)?;
+    let data = saved_form(p)?;
     ensure!(
         !keys.redactor.secret(&data),
         "Keep credentials out of preferences"
@@ -1423,6 +1442,37 @@ mod tests {
         ] {
             assert!(serde_json::from_str::<Prefs>(bad).is_err(), "{bad}");
         }
+    }
+    #[test]
+    fn default_appearance_choices_stay_out_of_the_saved_file() {
+        const NAMES: [&str; 4] = ["accent", "highlight", "highlight_size", "cursor_size"];
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let keys = Keys::default();
+        let mut p = Prefs::default();
+        save_prefs(dir.path(), &p, &keys).unwrap();
+        // An earlier Hover rejects fields it does not know.
+        let saved = fs::read_to_string(&file).unwrap();
+        for name in NAMES {
+            assert!(!saved.contains(&format!("\"{name}\":")), "{name}");
+        }
+        assert!(saved.starts_with("{\n  \"vessel\": "));
+        assert!(saved.ends_with("\"theme\": \"system\"\n}"));
+        // The windows still receive every field.
+        let sent = serde_json::to_value(&p).unwrap();
+        assert!(NAMES.iter().all(|name| sent.get(name).is_some()));
+
+        p.accent = "#8e4ec6".into();
+        p.cursor_size = crate::theme::CursorSize::Large;
+        save_prefs(dir.path(), &p, &keys).unwrap();
+        let saved = fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("\"accent\": \"#8e4ec6\""));
+        assert!(saved.contains("\"cursor_size\": \"large\""));
+        assert!(!saved.contains("\"highlight"));
+        let restored = load_prefs(dir.path(), &keys);
+        assert!(!restored.recovery);
+        assert_eq!(restored.accent, p.accent);
+        assert_eq!(restored.cursor_size, p.cursor_size);
     }
     #[test]
     fn old_preferences_gain_explicit_defaults_without_changing_selected_service() {
