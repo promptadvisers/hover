@@ -2,6 +2,12 @@
 
 All notable changes to Hover are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- On Windows, `doctor` no longer reports "Microphone no" for a microphone it never checked.
+
 ## [0.9.14] - 2026-12-25
 
 ### Browser tabs, side-by-side apps and multi-display targeting
