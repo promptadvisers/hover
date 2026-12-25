@@ -357,6 +357,8 @@ impl ProcessTree {
                 let _ = CloseHandle(job);
                 return None;
             }
+            // Quitting ends Hover without running Drop.
+            kill_on_close(job, true);
             Some(job.0 as isize)
         });
         Self {
@@ -388,13 +390,34 @@ impl Drop for ProcessTree {
             };
             let job = HANDLE(job as *mut std::ffi::c_void);
             unsafe {
-                if !self.finished {
+                if self.finished {
+                    kill_on_close(job, false);
+                } else {
                     let _ = TerminateJobObject(job, 1);
                 }
                 let _ = CloseHandle(job);
             }
         }
     }
+}
+/// Whether closing the last handle to a job, which Windows also does when Hover
+/// exits, ends every process in it.
+#[cfg(windows)]
+unsafe fn kill_on_close(job: windows::Win32::Foundation::HANDLE, on: bool) {
+    use windows::Win32::System::JobObjects::{
+        JobObjectExtendedLimitInformation, SetInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    if on {
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    }
+    let _ = SetInformationJobObject(
+        job,
+        JobObjectExtendedLimitInformation,
+        std::ptr::from_ref(&limits).cast(),
+        std::mem::size_of_val(&limits) as u32,
+    );
 }
 pub(crate) async fn output(
     mut c: Command,
@@ -1677,6 +1700,38 @@ mod cli_tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         assert!(!alive, "the tool kept running");
+    }
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_tool_does_not_outlive_hover() {
+        use windows::Win32::Foundation::{CloseHandle, HANDLE};
+        let mut c = Command::new("cmd.exe");
+        c.args(["/d", "/c", "ping -n 30 127.0.0.1 >nul"])
+            .kill_on_drop(true);
+        let mut child = c.spawn().unwrap();
+        let tree = ProcessTree::new(&child);
+        let job = HANDLE(tree.job.unwrap() as *mut std::ffi::c_void);
+        // Quitting ends Hover without running Drop. Windows only closes its handles.
+        std::mem::forget(tree);
+        unsafe { CloseHandle(job) }.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), child.wait())
+            .await
+            .expect("the tool kept running")
+            .unwrap();
+    }
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_finished_tool_keeps_what_it_left_running() {
+        let mut c = Command::new("cmd.exe");
+        c.args(["/d", "/c", "ping -n 30 127.0.0.1 >nul"])
+            .kill_on_drop(true);
+        let mut child = c.spawn().unwrap();
+        let mut tree = ProcessTree::new(&child);
+        tree.finished = true;
+        drop(tree);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(child.try_wait().unwrap().is_none());
+        child.kill().await.unwrap();
     }
     #[tokio::test]
     async fn a_chatty_error_stream_does_not_fail_a_good_answer() {
