@@ -1,0 +1,48 @@
+name: Lab
+# Installs a published Hover and uses it like a new user. Runs no code from a
+# pull request and holds no secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: Released versions to test, as a JSON list
+        default: '["0.9.13"]'
+  push:
+    branches: ["lab/**"]
+permissions:
+  contents: read
+concurrency:
+  group: lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    name: ${{ matrix.runner }} · ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+        version: ${{ fromJSON(inputs.versions || '["0.9.13"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install --disable-pip-version-check -q pyobjc-framework-Quartz==11.1 pyobjc-framework-ApplicationServices==11.1
+      - name: Download the public installer and check its hash
+        env:
+          BASE: https://github.com/${{ github.repository }}/releases/download/v${{ matrix.version }}
+        run: |
+          curl -fsSLO "$BASE/Hover-macOS.dmg"
+          curl -fsSL "$BASE/SHA256SUMS" | grep ' Hover-macOS.dmg$' | shasum -a 256 -c -
+      - name: Use it
+        run: python lab/journey.py --installer Hover-macOS.dmg --version ${{ matrix.version }} --out results --tries 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: lab-${{ matrix.runner }}-${{ matrix.version }}
+          path: results
+          retention-days: 14
