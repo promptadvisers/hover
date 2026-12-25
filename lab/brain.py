@@ -33,7 +33,7 @@ def next_move(prompt):
     if text and not typed:
         for el in screen.get("elements", []):
             role = str(el[3]).lower()
-            if any(r in role for r in ("text area", "textarea", "document", "edit", "text field", "textfield")):
+            if any(r in role for r in ("text area", "textarea", "textbox", "document", "edit", "text field", "textfield")):
                 return {"action": "type", "target": el[0], "goal": f"Type into {el[1] or 'the document'}",
                         "text": text[1], "submit": False, "reason": "Typing"}
         return {"action": "wait", "ms": 700, "reason": "Waiting for the document"}

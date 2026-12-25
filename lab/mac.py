@@ -103,8 +103,10 @@ class Mac:
 
     def start(self, profile):
         self.stop()
-        env = ["--env", f"HOVER_DATA_DIR={profile}", "--env", "HOVER_ALLOW_CAPTURE=1",
-               "--env", "HOVER_ENV_FILE=/dev/null"]
+        # Never set HOVER_ALLOW_CAPTURE here. It makes Hover see its own bar and
+        # card in its screen checks, and it then discards every approved action.
+        # Screenshots will not show Hover. The log records what it said instead.
+        env = ["--env", f"HOVER_DATA_DIR={profile}", "--env", "HOVER_ENV_FILE=/dev/null"]
         sh("open", "-n", *env, "-a", APP, check=True)
 
     def stop(self):

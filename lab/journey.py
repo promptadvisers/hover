@@ -31,13 +31,16 @@ class Person:
     """Someone sitting in front of the machine."""
 
     def __init__(self, desk, out):
-        self.desk, self.out, self.log, self.frames, self.prompts = desk, out, [], 0, []
+        self.desk, self.out, self.log, self.frames = desk, out, [], 0
+        self.prompts, self.extra = [], []
 
     def note(self, text):
         self.log.append(f"{time.strftime('%H:%M:%S')} {text}")
 
     def look(self, name):
         self.frames += 1
+        # Hover hides itself from screenshots, so keep its words beside each one.
+        self.note(f"[{self.frames:02d}-{name}] Hover shows: {self.hover_says()[:200]}")
         self.desk.shot(self.out / f"{self.frames:02d}-{name}.png")
 
     def find(self, *names, role=None):
@@ -64,6 +67,15 @@ class Person:
             self.desk.click(hit[1])
             time.sleep(1)
         return bool(hit)
+
+    def resume(self):
+        """Hover pauses when it sees outside input. A person presses Resume,
+        and the report says they had to."""
+        if self.find("Resume", role=("AXButton", "Button")):
+            self.look("paused")
+            self.press("Resume")
+            self.extra.append("Hover paused and needed Resume")
+            time.sleep(0.5)
 
     def hover_says(self):
         seen = []
@@ -110,6 +122,7 @@ class Person:
         name = "Approve once" if approve else "Cancel"
         def ready():
             self.allow()
+            self.resume()
             return self.find("Approve once", role=("AXButton", "Button"))
         card = until(ready, seconds)
         if not card:
@@ -117,7 +130,11 @@ class Person:
             return False
         self.look("card")
         time.sleep(0.8)
-        return self.press(name)
+        pressed = self.press(name)
+        # Clicking the card must not itself count as interference.
+        until(lambda: self.find("Resume", role=("AXButton", "Button")), 2)
+        self.resume()
+        return pressed
 
 
 def first_command(p, d):
@@ -225,7 +242,7 @@ def attempt(desk, task, folder):
         person.note(f"end state unreadable: {e}")
     (folder / "log.txt").write_text("\n".join(person.log) + f"\n\nHover says: {said}\n", encoding="utf-8")
     return {"verdict": verdict, "why": why, "hover_says": said, "seconds": seconds,
-            "system_prompts": person.prompts}
+            "system_prompts": person.prompts, "extra": person.extra}
 
 
 def guarded(n, folder):
@@ -238,10 +255,10 @@ def guarded(n, folder):
         return json.loads(result.read_text(encoding="utf-8"))
     except subprocess.TimeoutExpired:
         return {"verdict": "blocked", "why": "the attempt hung for 110 seconds", "hover_says": "",
-                "seconds": 110, "system_prompts": []}
+                "seconds": 110, "system_prompts": [], "extra": []}
     except (OSError, ValueError):
         return {"verdict": "blocked", "why": "the attempt crashed", "hover_says": "", "seconds": 0,
-                "system_prompts": []}
+                "system_prompts": [], "extra": []}
 
 
 def machine():

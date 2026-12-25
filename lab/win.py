@@ -69,7 +69,7 @@ class Win:
         in the way: the first-run privacy screen and the test runner's console."""
         sh(r"New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE | "
            r"New-ItemProperty -Force -Name DisablePrivacyExperience -Value 1")
-        for exe in ("WWAHost.exe", "UserOOBEBroker.exe", "CloudExperienceHostBroker.exe"):
+        for exe in ("WWAHost.exe", "UserOOBEBroker.exe", "CloudExperienceHostBroker.exe", "wsl.exe"):
             kill(exe)
         sh("(New-Object -ComObject Shell.Application).MinimizeAll()")
         time.sleep(1.5)
@@ -78,7 +78,7 @@ class Win:
 
     def start(self, profile):
         self.stop()
-        env = dict(os.environ, HOVER_DATA_DIR=profile, HOVER_ALLOW_CAPTURE="1", HOVER_ENV_FILE="NUL")
+        env = dict(os.environ, HOVER_DATA_DIR=profile, HOVER_ENV_FILE="NUL")  # See mac.py on captures.
         subprocess.Popen([str(self.exe)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def stop(self):
@@ -157,6 +157,7 @@ class Win:
 
     def close_editor(self):
         kill("notepad.exe")
+        kill("wsl.exe")  # The hosted image offers to install Linux at random moments.
         sh(r"Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "
            r"$env:LOCALAPPDATA\Packages\Microsoft.WindowsNotepad_8wekyb3d8bbwe\LocalState\TabState")
 

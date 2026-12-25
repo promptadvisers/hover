@@ -56,6 +56,10 @@ def render(runs):
                 notes.append(f"- {MARK[said[0]]} **{version}, {system}, {t['title']}.** "
                              f"{said[1] or 'It did not happen'}. Hover said: “{said[2]}”")
         asked = {p for t in r["tasks"].values() for x in t["tries"] for p in x["system_prompts"]}
+        for t in r["tasks"].values():
+            slow = [e for x in t["tries"] for e in x.get("extra", [])]
+            if slow:
+                notes.append(f"- ℹ️ **{version}, {system}, {t['title']}.** {slow[0]} ({len(slow)} times)")
         notes += [f"- ℹ️ **{version}, {system}.** The system interrupted with: “{p}”" for p in sorted(asked)]
     return "\n".join(lines + (["## Details", ""] + notes if notes else []))
 
